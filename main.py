@@ -146,16 +146,6 @@ inner_transition_metals = [
     Element("Lawrencium", "Lr", 103, 266, 3)
 ]
 
-
-
-elements = (
-    main_group_elements
-    + transition_metals
-    + inner_transition_metals
-)
-
-
-
 @dataclass
 class PolyatomicIon:
     name: str
@@ -217,6 +207,7 @@ class State:
     current_formula: str
     current_result: str
     selected_calculation: str
+
 # Combine all three element lists
 elements = (
     main_group_elements
@@ -230,27 +221,177 @@ elements = (
 # -------------------------
 
 @route
-def index():
-    return Page([
+def index(state: State):
+    return Page(state, [
         Header("ChemTools"),
         Text("Choose a Tool"),
+        LineBreak(),
         Button("Chemical Formula Calculator", "chemical_calculator"),
+        LineBreak(),
         Button("Periodic Table", "periodic_table"),
-        Button("Polyatomic References", "ref_page")
+        LineBreak(),
+        Button("Polyatomic References", "ref_page"),
+        LineBreak(),
+        LineBreak(),
+        Button("About This Website", "about_page")
     ])
+    
 
+@route
+def about_page(state:State):
+    return(Page(state, [
+        Header("About This Page"),
+        Text("This pagee is a grouping of calculators and interactive references"),
+        Text("That is meant for use by general chemistry students who"),
+        Text("would benefit from having all of these tools in one, easily navigable website"),
+        LineBreak(),
+        Button("Back Home", "index"),
+        LineBreak(),
+        Text("This site was created by Canon Morrow for the final project of CISC106 at the University of Delaware in 2026", color="#D3D3D3", font_size="80%"),
+    ]))
 
 # -------------------------
-# CHEMICAL CALCULATOR
+# CHEMICAL CALCULATOR HELPER
+# -------------------------
+def calculate_formula_values(formula):
+
+    formula = formula.replace(" ", "")
+
+    # Reject an empty formula
+    if formula == "":
+        return None
+
+    # Find elements by their symbols
+    element_lookup = {}
+
+    for element in elements:
+        element_lookup[element.symbol] = element
+
+    total_mass = 0
+    total_protons = 0
+    position = 0
+
+    while position < len(formula):
+
+        # Every element must start with a capital letter
+        if not formula[position].isupper():
+            return None
+
+        symbol = formula[position]
+        position = position + 1
+
+        # Check for a lowercase second letter
+        if position < len(formula):
+            if formula[position].islower():
+                symbol = symbol + formula[position]
+                position = position + 1
+
+        # Make sure the element exists
+        if symbol not in element_lookup:
+            return None
+
+        element = element_lookup[symbol]
+
+        # Read the subscript
+        number = ""
+
+        while position < len(formula):
+            if formula[position].isdigit():
+                number = number + formula[position]
+                position = position + 1
+            else:
+                break
+
+        if number == "":
+            count = 1
+        else:
+            count = int(number)
+
+        # A subscript must be greater than zero
+        if count <= 0:
+            return None
+
+        total_mass = total_mass + element.atomic_mass * count
+        total_protons = total_protons + element.atomic_number * count
+
+    return total_mass, total_protons
+    
+# -------------------------
+# CHEMICAL CALCULATOR     
 # -------------------------
 
 @route
-def chemical_calculator():
-    return Page([
-        Header("Molar Mass Calculator: COMING SOON"),
-        Text("Enter a chemical formula to calculate its molar mass."),
+def chemical_calculator(state: State):
+    return Page(state, [
+        Header("Chemical Formula Calculator"),
+        Text("Enter a chemical formula to calculate its properties."),
+
+        Text("Chemical Formula:"),
+        TextBox("formula", "", placeholder="Example: H2O"),
+
+        Text("Choose a calculation:"),
+        SelectBox(
+            "calculation_type",
+            ["Molar Mass", "Total Protons"]
+        ),
+
+        Button("Calculate", "calculate_formula"),
         Button("Back Home", "index")
     ])
+
+
+@route
+def calculate_formula(state: State, formula: str,
+                      calculation_type: str):
+
+    results = calculate_formula_values(formula)
+
+    if results is None:
+        return Page(state, [
+            Header("Invalid Formula"),
+            Text("Please enter a valid chemical formula."),
+            Text("Examples: H2O, CO2, NaCl, CaCl2"),
+            Button("Try Again", "chemical_calculator"),
+            Button("Back Home", "index")
+        ])
+
+    total_mass, total_protons = results
+
+    if calculation_type == "Molar Mass":
+        result = str(round(total_mass, 3)) + " g/mol"
+
+    elif calculation_type == "Total Protons":
+        result = str(total_protons)
+
+    else:
+        return Page(state, [
+            Header("Invalid Calculation"),
+            Text("Please select a calculation type."),
+            Button("Try Again", "chemical_calculator")
+        ])
+
+    # Save the calculation
+    calculation = Calculation(
+        formula,
+        calculation_type,
+        result
+    )
+
+    state.calculations.append(calculation)
+
+    state.current_formula = formula
+    state.current_result = result
+    state.selected_calculation = calculation_type
+
+    return Page(state, [
+        Header("Calculation Result"),
+        Text("Formula: " + formula),
+        Text("Calculation: " + calculation_type),
+        Header("Answer: " + result),
+        Button("Calculate Another", "chemical_calculator"),
+        Button("Back Home", "index")
+    ])
+
 
 
 # -------------------------
@@ -258,7 +399,7 @@ def chemical_calculator():
 # -------------------------
 
 @route
-def periodic_table():
+def periodic_table(state: State):
 
     # Find elements using their atomic numbers
     element_lookup = {}
@@ -349,17 +490,17 @@ def periodic_table():
 
     PT_data.append(Button("Back Home", "index"))
 
-    return Page(PT_data)
+    return Page(state, PT_data)
 
 # -------------------------
 # ELEMENT DETAILS
 # -------------------------
 
 @route
-def element_details(symbol: str):
+def element_details(state: State, symbol: str):
     for element in elements:
         if element.symbol == symbol:
-            return Page([
+            return Page(state, [
                 Header(element.name),
                 Text("Symbol: " + element.symbol),
                 Text("Atomic Number: " + str(element.atomic_number)),
@@ -369,7 +510,7 @@ def element_details(symbol: str):
                 Button("Back Home", "index")
             ])
 
-    return Page([
+    return Page(state, [
         Header("Element Not Found"),
         Text("We could not find that element."),
         Button("Back to Periodic Table", "periodic_table")
@@ -381,7 +522,7 @@ def element_details(symbol: str):
 # -------------------------
 
 @route
-def ref_page():
+def ref_page(state: State):
 
     ions_by_charge = {
         1: [],
@@ -396,7 +537,7 @@ def ref_page():
 
     ion_data = [
         Header("Polyatomic Ion Reference"),
-        Text("A quick reference guide to common polyatomic ions.")
+        Text("Common polyatomic ions organized by charge.")
     ]
 
     # Display each charge category
@@ -421,7 +562,7 @@ def ref_page():
                 str(ion.charge)
             ])
 
-        # Add organized table to page
+        # Display the ions in a table
         ion_data.append(
             Table(
                 ion_rows,
@@ -429,13 +570,28 @@ def ref_page():
             )
         )
 
-    ion_data.append(Button("Back Home", "index"))
+    # Add the Back Home button AFTER the loop
+    ion_data.append(
+        Button("Back Home", "index")
+    )
 
-    return Page(ion_data)
+    return Page(state, ion_data)
+
 
 # -------------------------
 # START WEBSITE
 # -------------------------
 
-start_server()
+initial_state = State(
+    main_group_elements,
+    transition_metals,
+    inner_transition_metals,
+    [],
+    "",
+    "",
+    ""
+)
+
+start_server(initial_state)
+
 
