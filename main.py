@@ -227,10 +227,12 @@ def index(state: State):
         Text("Choose a Tool"),
         LineBreak(),
         Button("Chemical Formula Calculator", "chemical_calculator"),
+        Button("View Calculation History", "calculation_history"),
         LineBreak(),
         Button("Periodic Table", "periodic_table"),
         LineBreak(),
         Button("Polyatomic References", "ref_page"),
+        LineBreak(),
         LineBreak(),
         LineBreak(),
         Button("About This Website", "about_page")
@@ -257,42 +259,18 @@ def calculate_formula_values(formula):
 
     formula = formula.replace(" ", "")
 
-    # Reject an empty formula
     if formula == "":
         return None
 
-    # Find elements by their symbols
+    # Find elements using their symbols
     element_lookup = {}
 
     for element in elements:
         element_lookup[element.symbol] = element
 
-    total_mass = 0
-    total_protons = 0
-    position = 0
+    # Read a number after an element or parenthesis
+    def read_number(position):
 
-    while position < len(formula):
-
-        # Every element must start with a capital letter
-        if not formula[position].isupper():
-            return None
-
-        symbol = formula[position]
-        position = position + 1
-
-        # Check for a lowercase second letter
-        if position < len(formula):
-            if formula[position].islower():
-                symbol = symbol + formula[position]
-                position = position + 1
-
-        # Make sure the element exists
-        if symbol not in element_lookup:
-            return None
-
-        element = element_lookup[symbol]
-
-        # Read the subscript
         number = ""
 
         while position < len(formula):
@@ -303,18 +281,88 @@ def calculate_formula_values(formula):
                 break
 
         if number == "":
-            count = 1
-        else:
-            count = int(number)
+            return 1, position
 
-        # A subscript must be greater than zero
+        count = int(number)
+
         if count <= 0:
-            return None
+            return None, position
 
-        total_mass = total_mass + element.atomic_mass * count
-        total_protons = total_protons + element.atomic_number * count
+        return count, position
 
-    return total_mass, total_protons
+    # Read a group of elements
+    def read_group(position):
+
+        total_mass = 0
+        total_protons = 0
+
+        while position < len(formula):
+
+            character = formula[position]
+
+            # End of a parenthesis group
+            if character == ")":
+                return total_mass, total_protons, position + 1
+
+            # Start of a parenthesis group
+            if character == "(":
+
+                group_mass, group_protons, position = read_group(position + 1)
+
+                if group_mass is None:
+                    return None, None, position
+
+                count, position = read_number(position)
+
+                if count is None:
+                    return None, None, position
+
+                total_mass = total_mass + group_mass * count
+                total_protons = total_protons + group_protons * count
+
+            # Read an element
+            elif character.isupper():
+
+                symbol = character
+                position = position + 1
+
+                # Check for a lowercase second letter
+                if position < len(formula):
+                    if formula[position].islower():
+                        symbol = symbol + formula[position]
+                        position = position + 1
+
+                # Check whether element exists
+                if symbol not in element_lookup:
+                    return None, None, position
+
+                element = element_lookup[symbol]
+
+                count, position = read_number(position)
+
+                if count is None:
+                    return None, None, position
+
+                total_mass = total_mass + element.atomic_mass * count
+                total_protons = total_protons + element.atomic_number * count
+
+            else:
+                return None, None, position
+
+        return total_mass, total_protons, position
+
+    # Calculate the complete formula
+    mass, protons, position = read_group(0)
+
+    # Make sure the entire formula was read
+    if mass is None:
+        return None
+
+    if position != len(formula):
+        return None
+
+    return mass, protons
+
     
 # -------------------------
 # CHEMICAL CALCULATOR     
@@ -325,11 +373,14 @@ def chemical_calculator(state: State):
     return Page(state, [
         Header("Chemical Formula Calculator"),
         Text("Enter a chemical formula to calculate its properties."),
-
+        LineBreak(),
+        Text("If You Are Using A Polyatomic Ion, Please Place It In Parenthesis."),
+        Text("Example: (OH)2",color="#D3D3D3", font_size="80%"),
+        LineBreak(),
         Text("Chemical Formula:"),
         TextBox("formula", "", placeholder="Example: H2O"),
-
-        Text("Choose a calculation:"),
+        LineBreak(),
+        Text("Choose a Calculation:"),
         SelectBox(
             "calculation_type",
             ["Molar Mass", "Total Protons"]
@@ -389,9 +440,78 @@ def calculate_formula(state: State, formula: str,
         Text("Calculation: " + calculation_type),
         Header("Answer: " + result),
         Button("Calculate Another", "chemical_calculator"),
-        Button("Back Home", "index")
+        Button("Back Home", "index"),
+        Button("View Calculation History", "calculation_history")
     ])
 
+# -------------------------
+# CALCULATION HISTORY PAGE
+# -------------------------
+
+@route
+def calculation_history(state: State):
+
+    history_data = [
+        Header("Calculation History"),
+        Text("Review your previous chemistry calculations."),
+        LineBreak()
+    ]
+
+    # Check whether there are saved calculations
+    if len(state.calculations) == 0:
+        history_data.append(
+            Text("You have not completed any calculations yet.")
+        )
+
+    else:
+        # Display each saved calculation
+        for calculation in state.calculations:
+
+            history_data.append(
+                Header(calculation.formula)
+            )
+
+            history_data.append(
+                Text("Calculation Type: " + calculation.calculation_type)
+            )
+
+            history_data.append(
+                Text("Result: " + calculation.result)
+            )
+
+            history_data.append(LineBreak())
+
+    # Navigation buttons
+    history_data.append(
+        Button("Clear History", "clear_history")
+    )
+
+    history_data.append(
+        Button("Back to Calculator", "chemical_calculator")
+    )
+
+    history_data.append(
+        Button("Back Home", "index")
+    )
+
+    return Page(state, history_data)
+
+
+# -------------------------
+# CLEAR CALCULATION HISTORY
+# -------------------------
+
+@route
+def clear_history(state: State):
+
+    state.calculations.clear()
+
+    return Page(state, [
+        Header("History Cleared"),
+        Text("Your calculation history has been successfully cleared."),
+        Button("Back to Calculator", "chemical_calculator"),
+        Button("Back Home", "index")
+    ])
 
 
 # -------------------------
