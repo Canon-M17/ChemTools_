@@ -644,7 +644,7 @@ def element_details(state: State, symbol: str):
 @route
 def ref_page(state: State):
 
-    ions_by_charge = {
+    ions_by_charge: dict[int, list[str]] = {
         1: [],
         -1: [],
         -2: [],
