@@ -1,6 +1,5 @@
 from drafter import *
 from dataclasses import dataclass
-from bakery import assert_equal
 from drafter import Header, bold
 
 @dataclass
@@ -644,7 +643,7 @@ def element_details(state: State, symbol: str):
 @route
 def ref_page(state: State):
 
-    ions_by_charge: dict[int, list[str]] = {
+    ions_by_charge: dict[int, list[PolyatomicIon]] = {
         1: [],
         -1: [],
         -2: [],
